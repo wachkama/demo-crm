@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model Customer {
+  id               String          @id
+  fullName         String
+  email            String
+  vipStatus        Boolean         @default(false)
+  accountAgeMonths Int
+  totalOrders      Int
+  fraudFlag        Boolean         @default(false)
+  lifetimeSpend    Float
+  orders           Order[]
+  refundHistory    RefundHistory[]
+  sessions         RefundSession[]
+  createdAt        DateTime        @default(now())
+}
+
+model Order {
+  id             String   @id
+  customerId     String
+  productName    String
+  category       String
+  orderDate      DateTime
+  orderValue     Float
+  deliveredDate  DateTime?
+  damaged        Boolean  @default(false)
+  opened         Boolean  @default(false)
+  digitalProduct Boolean  @default(false)
+  isSubscription Boolean  @default(false)
+  finalSale      Boolean  @default(false)
+  customer       Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model RefundHistory {
+  id         String   @id @default(cuid())
+  customerId String
+  approved   Boolean
+  reason     String
+  date       DateTime
+  amount     Float    @default(0)
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+model RefundSession {
+  id                String      @id @default(cuid())
+  customerId        String
+  status            String      @default("active")
+  decision          String?
+  reason            String?
+  identityVerified  Boolean     @default(false)
+  confirmedOrderId  String?
+  pendingOrderId    String?
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
+  customer          Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  messages          ChatMessage[]
+  agentLogs         AgentLog[]
+}
+
+model ChatMessage {
+  id        String        @id @default(cuid())
+  sessionId String
+  role      String
+  content   String
+  createdAt DateTime      @default(now())
+  session   RefundSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+model AgentLog {
+  id        String        @id @default(cuid())
+  sessionId String
+  timestamp DateTime      @default(now())
+  step      Int
+  tool      String
+  input     String
+  output    String
+  status    String
+  session   RefundSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+}
+
+// Append-only, hash-chained refund ledger. Intentionally has NO relations /
+// cascade deletes so issued refunds survive independently of session lifecycle.
+model RefundLedger {
+  id             Int      @id @default(autoincrement())
+  sessionId      String
+  customerId     String
+  orderId        String
+  amount         Float
+  decision       String
+  rulesTriggered String // JSON-encoded string[]
+  idempotencyKey String   @unique
+  prevHash       String
+  hash           String
+  createdAt      DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([customerId])
+  @@index([orderId])
+}
